@@ -1,0 +1,72 @@
+/*
+ * Payload 4's design variables, each with Payload 3's own as the fallback:
+ * Payload 3 has none of them but `--z-modal`.
+ */
+/* A field just opened from the page. */
+.vellum-flash {
+  outline: 2px solid var(--color-border-selected-strong, var(--color-blue-600));
+  outline-offset: 4px;
+  transition: outline-color 0.6s;
+}
+
+/*
+ * Payload's field next to an element of the page, over the live preview.
+ * Below Payload's drawers and menus, which open from inside it.
+ */
+.vellum-popover {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: calc(var(--z-modal) - 1);
+  box-sizing: border-box;
+  padding: 0 var(--spacer-3, 1rem) var(--spacer-3, 1rem);
+  border-radius: var(--radius-large, calc(var(--style-radius-m) * 2));
+  background: var(--color-bg-elevated, var(--theme-elevation-0));
+  box-shadow: var(--elevation-400-menu-panel, 0 -2px 16px -2px rgb(0 0 0 / 20%));
+  color: var(--color-text, var(--theme-text));
+}
+
+.vellum-popover:focus {
+  outline: none;
+}
+
+.vellum-popover__header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacer-2, 0.5rem);
+  padding: var(--spacer-2, 0.5rem) 0;
+  background: inherit;
+}
+
+.vellum-popover__context {
+  overflow: hidden;
+  color: var(--color-text-secondary, var(--theme-elevation-500));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vellum-popover__close {
+  margin-left: auto;
+  padding: 0 var(--spacer-1, 0.25rem);
+  border: 0;
+  border-radius: var(--radius-small, var(--style-radius-s));
+  background: none;
+  color: var(--color-text-secondary, var(--theme-elevation-500));
+  font-size: 1.25rem;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.vellum-popover__close:hover {
+  background: var(--color-bg-hover, var(--theme-elevation-100));
+  color: var(--color-text, var(--theme-text));
+}
+
+/* Rich text gets room to write in, as in the form. */
+.vellum-popover .ContentEditable__root {
+  min-height: 14rem;
+}

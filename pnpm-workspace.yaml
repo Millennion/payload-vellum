@@ -1,0 +1,14 @@
+allowBuilds:
+  "@swc/core": true
+  esbuild: true
+  sharp: true
+  unrs-resolver: true
+  mongodb-memory-server: true
+# Payload 4 is in beta: its packages are newer than pnpm's minimum release age.
+minimumReleaseAgeExclude:
+  - '@payloadcms/*'
+  - payload
+# Payload ships an agent skill; AGENTS.md reads it from node_modules instead.
+permissions:
+  payload:
+    skills: false

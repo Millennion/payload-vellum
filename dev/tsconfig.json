@@ -1,0 +1,43 @@
+{
+  "extends": "../tsconfig.json",
+  "exclude": [],
+  "include": [
+    "**/*.js",
+    "**/*.jsx",
+    "**/*.mjs",
+    "**/*.cjs",
+    "**/*.ts",
+    "**/*.tsx",
+    "../src/**/*.ts",
+    "../src/**/*.tsx",
+    "next.config.mjs",
+    ".next/types/**/*.ts"
+  ],
+  "compilerOptions": {
+    "paths": {
+      "@payload-config": [
+        "./payload.config.ts"
+      ],
+      "payload-vellum": [
+        "../src/index.ts"
+      ],
+      "payload-vellum/client": [
+        "../src/exports/client.ts"
+      ],
+      "payload-vellum/rsc": [
+        "../src/exports/rsc.ts"
+      ],
+      "payload-vellum/bindings": [
+        "../src/exports/bindings.ts"
+      ],
+      "payload-vellum/overlay": [
+        "../src/exports/overlay.ts"
+      ],
+      "payload-vellum/react": [
+        "../src/exports/react.ts"
+      ]
+    },
+    "noEmit": true,
+    "emitDeclarationOnly": false
+  }
+}
