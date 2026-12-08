@@ -74,7 +74,27 @@ pnpm payload generate:importmap
 |---|---|
 | `collections` | `{ [slug]: true }` for each collection whose live preview becomes Vellum's |
 | `globals` | The same for globals; untested so far |
+| `appearance` | Colours and outline offsets of the overlay on the page (below) |
 | `disabled` | Leaves the config untouched |
+
+### Appearance
+
+The outlines, labels and row toolbar on the page take their colours and offsets from `appearance`. Anything left out keeps the default:
+
+```ts
+vellumPlugin({
+  collections: { pages: true },
+  appearance: {
+    color: '#2f6fed', // outlines, labels and the row toolbar
+    contrastColor: '#ffffff', // text and icons on that colour
+    errorColor: '#d93025', // fields with a validation error
+    lockedColor: '#6b6b6b', // fields the editor may not change
+    offset: { text: 4, other: 0 },
+  },
+})
+```
+
+Colours take any CSS colour. The offsets say how far an outline stands off its element, in pixels. `text` is for fields the page shows as text: text, textarea, rich text, numbers, dates, selects, a related document's title. The outline keeps clear of the letters, so they stay readable. `other` is for everything else: blocks and array rows (sections, cards), the row being dragged, images and groups. With `0` they're outlined where they end, and neighbouring sections share an edge instead of showing two lines.
 
 The plugin also adds Vellum's own admin texts, in English and German, to Payload's translations; your config's own `i18n.translations` override them. Everything else Vellum shows, field labels and the row toolbar's names, comes from Payload and your config, in the editor's language.
 
@@ -176,6 +196,7 @@ Fields the editor may not change get a grey outline with a lock. After a failed 
 ## Limits
 
 - Tested with Payload `4.0.0-beta.12`, in Chrome only. Payload 3.90 tried by hand, not tested automatically.
+- On Payload 3, set `reactStrictMode: false` in `next.config` while you develop. Otherwise, in `next dev`, a moved block can jump back in the form, saved or not, and the preview can stay behind Payload's loader. The same happens with Payload's own Move Up. StrictMode runs the admin's effects again when the admin shows again after it suspended, and Payload 3's form and preview don't survive that. Production builds don't run them again, and Payload 4 isn't affected.
 - Content matching was measured on one real site (23 block types, 4 locales: 444 of 448 blocks found, none on another block's element) and runs in the dev app's tests; inside Vellum it is new.
 - Content from other documents (a related document's card, a header global) can't be edited from the page yet.
 - In Payload's pop-out preview window a click opens the field in the form, without popovers.

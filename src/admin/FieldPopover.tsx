@@ -10,7 +10,6 @@ import type { CaretContext, Rect } from '../protocol.js'
 import type { CaretSpot } from './caret.js'
 import type { ResolvedPath } from './resolvePath.js'
 
-import { OUTLINE_OFFSET } from '../protocol.js'
 import { caretRect, findCaret, placeCaret } from './caret.js'
 import { formInput } from './formDom.js'
 import { until } from './frames.js'
@@ -25,6 +24,8 @@ type Props = {
   context: string
   /** Payload's preview iframe: the page's coordinates are relative to it. */
   iframe: HTMLIFrameElement
+  /** How far the element's outline stands off it on the page: the popover keeps clear of it. */
+  offset: number
   onClose: () => void
   /** Whether the whole document is read-only (locked, no permission to save). */
   readOnly: boolean
@@ -59,6 +60,7 @@ export const FieldPopover = ({
   caret,
   context,
   iframe,
+  offset,
   onClose,
   readOnly,
   rect,
@@ -83,8 +85,10 @@ export const FieldPopover = ({
       return
     }
     const frame = iframe.getBoundingClientRect()
-    element.style.width = `${Math.min(widest, Math.max(frame.width - 2 * GAP, 240))}px`
-    const available = Math.max(frame.height - 2 * GAP, 120)
+    // Whole pixels throughout: at a fraction, Chrome blurs and whitens the
+    // top border of Lexical's fixed toolbar (its backdrop filter takes it in).
+    element.style.width = `${Math.floor(Math.min(widest, Math.max(frame.width - 2 * GAP, 240)))}px`
+    const available = Math.floor(Math.max(frame.height - 2 * GAP, 120))
     // The field's own height: menus are positioned absolutely and don't count.
     element.style.maxHeight = ''
     element.style.overflow = 'visible'
@@ -101,13 +105,14 @@ export const FieldPopover = ({
     const left = frame.left + elementLeft * scale
     const { offsetHeight: height, offsetWidth: width } = element
     // Past the overlay's outline, which stands off the element in the page's pixels.
-    const distance = OUTLINE_OFFSET * scale + GAP
+    const distance = offset * scale + GAP
 
     const below = frame.bottom - bottom - distance
     const above = top - frame.top - distance
     const y = height + GAP <= below || below >= above ? bottom + distance : top - distance - height
-    element.style.transform = `translate(${clamp(left, frame.left + GAP, frame.right - width - GAP)}px, ${clamp(y, frame.top + GAP, frame.bottom - height - GAP)}px)`
-  }, [iframe, widest])
+    const x = Math.round(clamp(left, frame.left + GAP, frame.right - width - GAP))
+    element.style.transform = `translate(${x}px, ${Math.round(clamp(y, frame.top + GAP, frame.bottom - height - GAP))}px)`
+  }, [iframe, offset, widest])
 
   useImperativeHandle(
     ref,

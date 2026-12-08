@@ -1,6 +1,18 @@
-import type { OverlayMessage, PageContent, Rect, RowAction, ToolbarPart } from '../protocol.js'
+import type {
+  Appearance,
+  OverlayMessage,
+  PageContent,
+  Rect,
+  RowAction,
+  ToolbarPart,
+} from '../protocol.js'
 
-import { isVellumMessage, OUTLINE_OFFSET, SCROLL_LINE } from '../protocol.js'
+import {
+  DEFAULT_APPEARANCE,
+  isRowPath,
+  isVellumMessage,
+  SCROLL_LINE,
+} from '../protocol.js'
 import { caretContext, clickedRange } from './caret.js'
 import { markByContent, MARKED, pathOf, withPath } from './marks.js'
 import { createPatcher } from './patches.js'
@@ -41,7 +53,14 @@ const STALE_TIMEOUT = 5000
  */
 const MOVE_TIMEOUT = 1000
 
+/** The overlay's styles; its colours are `Appearance`'s, set on the host as custom properties. */
 const STYLES = `
+  :host {
+    --vellum-color: ${DEFAULT_APPEARANCE.color};
+    --vellum-contrast-color: ${DEFAULT_APPEARANCE.contrastColor};
+    --vellum-error-color: ${DEFAULT_APPEARANCE.errorColor};
+    --vellum-locked-color: ${DEFAULT_APPEARANCE.lockedColor};
+  }
   /*
    * Placed by left and top, not by a transform: a box makes no stacking
    * context of its own, so every label (z-index 1) shows in front of every
@@ -52,12 +71,12 @@ const STYLES = `
     left: 0;
     top: 0;
     box-sizing: border-box;
-    border: 1px dashed #2f6fed;
+    border: 1px dashed var(--vellum-color);
     border-radius: 2px;
     pointer-events: none;
   }
   .selected {
-    border: 2px solid #2f6fed;
+    border: 2px solid var(--vellum-color);
   }
   .label {
     position: absolute;
@@ -66,8 +85,8 @@ const STYLES = `
     bottom: 100%;
     padding: 0 6px;
     border-radius: 2px 2px 0 0;
-    background: #2f6fed;
-    color: #fff;
+    background: var(--vellum-color);
+    color: var(--vellum-contrast-color);
     font: 500 11px/1.6 system-ui, sans-serif;
     white-space: nowrap;
   }
@@ -78,26 +97,23 @@ const STYLES = `
     vertical-align: -1px;
   }
   .locked {
-    border-color: #6b6b6b;
+    border-color: var(--vellum-locked-color);
   }
   .locked .label {
-    background: #6b6b6b;
+    background: var(--vellum-locked-color);
   }
   .invalid,
   .error {
-    border-color: #d93025;
+    border-color: var(--vellum-error-color);
   }
   .invalid .label {
-    background: #d93025;
+    background: var(--vellum-error-color);
   }
   .error {
     border-style: solid;
   }
-  .row {
-    border: 1px dotted #2f6fed;
-  }
   .dragged {
-    border: 2px solid #2f6fed;
+    border: 2px solid var(--vellum-color);
     box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
   }
   .toolbar {
@@ -107,7 +123,7 @@ const STYLES = `
     top: 0;
     display: flex;
     border-radius: 3px 3px 0 0;
-    background: #2f6fed;
+    background: var(--vellum-color);
     pointer-events: auto;
     user-select: none;
   }
@@ -116,7 +132,7 @@ const STYLES = `
     place-items: center;
     width: 23px;
     height: 23px;
-    color: #fff;
+    color: var(--vellum-contrast-color);
     cursor: grab;
     touch-action: none;
   }
@@ -143,18 +159,18 @@ const STYLES = `
     border: 0;
     border-radius: 3px;
     background: none;
-    color: #fff;
+    color: var(--vellum-contrast-color);
     cursor: pointer;
   }
   .toolbar button:hover:not(:disabled) {
-    background: #1d56c9;
+    background: color-mix(in srgb, var(--vellum-color), black 20%);
   }
   .toolbar button:disabled {
     opacity: 0.4;
     cursor: default;
   }
   .toolbar button:focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--vellum-contrast-color);
     outline-offset: -2px;
   }
   .toolbar svg {
@@ -262,6 +278,10 @@ export const createVellumOverlay = ({
   let frame = 0
   /** Labels from the admin, by path; the path shows until its label arrives. */
   const labels = new Map<string, string>()
+  /** Fields the page shows as text, from the admin: their outlines stand `offset.text` off. */
+  let textPaths = new Set<string>()
+  /** Colours and offsets, from the plugin's options through the admin. */
+  let appearance: Appearance = DEFAULT_APPEARANCE
   /** Validation errors from the admin, by path. */
   let errors = new Map<string, string>()
   /** Paths the editor may not change, from the admin. */
@@ -323,6 +343,7 @@ export const createVellumOverlay = ({
   // (`settle`), or go back if the admin doesn't move the row.
   const rowDrag = createRowDrag({
     dragged: shadow.querySelector<HTMLElement>('.dragged')!,
+    offset: () => appearance.offset.other,
     onDrop: (path, to) => {
       post({ type: 'vellum:move', path, to })
       clearTimeout(moveTimer)
@@ -381,10 +402,22 @@ export const createVellumOverlay = ({
       target instanceof Element
         ? target.closest('[aria-expanded], summary, [role="tab"]')
         : null
-    return toggle && row.contains(toggle) && /\.\d+$/.test(pathOf(row) ?? '') ? toggle : null
+    return toggle && row.contains(toggle) && isRowPath(pathOf(row) ?? '') ? toggle : null
   }
 
   const byPath = (path: string): Element | null => document.querySelector(withPath(path))
+
+  /**
+   * How far an element's outline stands off it: a field the page shows as
+   * text keeps clear of its letters, rows and everything else are outlined
+   * where they end.
+   */
+  const offsetOf = (element: Element) => {
+    const path = pathOf(element)
+    return path && !isRowPath(path) && textPaths.has(path)
+      ? appearance.offset.text
+      : appearance.offset.other
+  }
 
   /**
    * Puts a box around an element, `offset` pixels out on every side; hides it
@@ -409,7 +442,7 @@ export const createVellumOverlay = ({
    * label, a lock when the editor may not change it, and its validation error.
    */
   const placeLabelled = (box: HTMLElement, element: Element | null) => {
-    if (!place(box, element, OUTLINE_OFFSET)) {
+    if (!place(box, element, element ? offsetOf(element) : 0)) {
       return
     }
     const path = pathOf(element)!
@@ -438,7 +471,8 @@ export const createVellumOverlay = ({
       errorBoxes.push(box)
     }
     for (const [index, box] of errorBoxes.entries()) {
-      place(box, invalid[index] ?? null)
+      const element = invalid[index] ?? null
+      place(box, element, element ? offsetOf(element) : 0)
     }
   }
 
@@ -465,7 +499,8 @@ export const createVellumOverlay = ({
       return
     }
     const row = awaiting ? null : rowAround(selected)
-    place(rowBox, row === selected ? null : row, OUTLINE_OFFSET)
+    const offset = appearance.offset.other
+    place(rowBox, row === selected ? null : row, offset)
     if (!row) {
       toolbar.hidden = true
       toolbarPath = null
@@ -476,7 +511,7 @@ export const createVellumOverlay = ({
     const rect = row.getBoundingClientRect()
     // Scrolled out of view.
     toolbar.hidden =
-      rect.bottom + OUTLINE_OFFSET < 0 || rect.top - OUTLINE_OFFSET > window.innerHeight
+      rect.bottom + offset < 0 || rect.top - offset > window.innerHeight
     if (toolbar.hidden) {
       return
     }
@@ -491,11 +526,11 @@ export const createVellumOverlay = ({
     grip.classList.toggle('disabled', !actions.includes('moveUp') && !actions.includes('moveDown'))
     grip.title = actionNames.drag ?? ''
     const { offsetHeight: height, offsetWidth: width } = toolbar
-    const x = Math.min(rect.right + OUTLINE_OFFSET, document.documentElement.clientWidth) - width
-    const above = rect.top - OUTLINE_OFFSET - height
+    const x = Math.min(rect.right + offset, document.documentElement.clientWidth) - width
+    const above = rect.top - offset - height
     // Without room above the outline, the toolbar hangs inside it, and stays
     // at the top of the view while the row's top is scrolled away.
-    const y = above < 0 ? Math.max(rect.top - OUTLINE_OFFSET, 0) : above
+    const y = above < 0 ? Math.max(rect.top - offset, 0) : above
     toolbar.style.transform = `translate(${Math.max(x, 0)}px, ${y}px)`
   }
 
@@ -742,10 +777,19 @@ export const createVellumOverlay = ({
       content = data.content
       match()
     }
+    if (data.type === 'vellum:appearance') {
+      appearance = data.appearance
+      host.style.setProperty('--vellum-color', appearance.color)
+      host.style.setProperty('--vellum-contrast-color', appearance.contrastColor)
+      host.style.setProperty('--vellum-error-color', appearance.errorColor)
+      host.style.setProperty('--vellum-locked-color', appearance.lockedColor)
+      schedule()
+    }
     if (data.type === 'vellum:labels') {
       for (const [path, label] of Object.entries(data.labels)) {
         labels.set(path, label)
       }
+      textPaths = new Set(data.text)
       actionNames = data.actions
       schedule()
     }

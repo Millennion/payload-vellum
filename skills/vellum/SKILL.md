@@ -13,7 +13,7 @@ An integration has two parts: the **plugin** in the Payload config and the **ove
 
 Find out, and tell the user if anything is missing:
 
-1. **Payload version.** `payload` and `@payloadcms/ui` must be `4.0.0-beta.12`, or 3.90 or later; Vellum reads the form markup of those versions. Payload 3 works but has no automated tests: say so. With another version, stop and ask.
+1. **Payload version.** `payload` and `@payloadcms/ui` must be `4.0.0-beta.12`, or 3.90 or later; Vellum reads the form markup of those versions. Payload 3 works but has no automated tests: say so. On Payload 3, suggest `reactStrictMode: false` in `next.config`. In `next dev`, StrictMode makes Payload 3's form undo block moves and can leave the preview behind its loader (see the README's Limits). With another version, stop and ask.
 2. **Collections.** Which collections should be edited visually? Each needs live preview (`admin.livePreview.url` on the collection, or listed in the config's `admin.livePreview`) and should have drafts with autosave (`versions.drafts.autosave`). Without autosave the row toolbar shows moved rows only after a manual save; suggest starting with a collection that has it.
 3. **Preview route.** Which frontend route does the live preview URL load, and how does it know it renders a draft (`draftMode()`, a `draft` flag, a separate route)? You need that boolean in step 4.
 4. **Existing listener.** Search for `RefreshRouteOnSave` and `useLivePreview` (`@payloadcms/live-preview-react`). Note which routes mount it, and for which collections.
@@ -57,6 +57,8 @@ plugins: [
 Then regenerate the import map: `pnpm payload generate:importmap` (or the project's script for it). Check that the import map now contains `payload-vellum/client#VellumPreview`.
 
 The plugin also merges Vellum's English and German admin texts into `i18n.translations`.
+
+Only if the user asks for other colours or outline offsets: `appearance: { color, contrastColor, errorColor, lockedColor, offset: { text, other } }`, each optional (CSS colours; offsets in pixels, `text` for fields shown as text, `other` for blocks, rows, images and groups; defaults `4` and `0`). See the README's Appearance section.
 
 ## Step 3: the overlay
 

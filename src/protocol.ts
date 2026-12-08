@@ -35,10 +35,58 @@ export type PageContent = {
 }
 
 /**
- * How far the overlay's hover and selection outlines stand off the element, in
- * CSS pixels; a popover keeps clear of the outline.
+ * How the overlay looks on the page. Colours are CSS colours. Offsets are how
+ * far an outline stands off its element, in CSS pixels: `text` for fields the
+ * page shows as text (text, rich text, a date, a select, a related document's
+ * title…), so the outline doesn't touch the letters; `other` for block and
+ * array rows, uploads and fields holding fields, outlined where they end.
+ * A popover keeps clear of the outline.
  */
-export const OUTLINE_OFFSET = 4
+export type Appearance = {
+  /** Outlines, labels and the row toolbar. */
+  color: string
+  /** Text and icons on `color`: labels and the row toolbar. */
+  contrastColor: string
+  /** Fields with a validation error. */
+  errorColor: string
+  /** Fields the editor may not change. */
+  lockedColor: string
+  offset: { other: number; text: number }
+}
+
+/** Parts of `Appearance`, as the plugin takes them: the rest stays as `DEFAULT_APPEARANCE`. */
+export type AppearanceOptions = {
+  [Key in keyof Appearance]?: Appearance[Key] extends object ? Partial<Appearance[Key]> : Appearance[Key]
+}
+
+export const DEFAULT_APPEARANCE: Appearance = {
+  color: '#2f6fed',
+  contrastColor: '#ffffff',
+  errorColor: '#d93025',
+  lockedColor: '#6b6b6b',
+  offset: { other: 0, text: 4 },
+}
+
+const colorOr = (value: unknown, fallback: string) =>
+  typeof value === 'string' && value.trim() ? value.trim() : fallback
+
+const offsetOr = (value: unknown, fallback: number) =>
+  typeof value === 'number' && Number.isFinite(value) ? value : fallback
+
+/** The appearance with `options` over the defaults; values that aren't a colour or a number are left out. */
+export const resolveAppearance = (options: AppearanceOptions = {}): Appearance => ({
+  color: colorOr(options.color, DEFAULT_APPEARANCE.color),
+  contrastColor: colorOr(options.contrastColor, DEFAULT_APPEARANCE.contrastColor),
+  errorColor: colorOr(options.errorColor, DEFAULT_APPEARANCE.errorColor),
+  lockedColor: colorOr(options.lockedColor, DEFAULT_APPEARANCE.lockedColor),
+  offset: {
+    other: offsetOr(options.offset?.other, DEFAULT_APPEARANCE.offset.other),
+    text: offsetOr(options.offset?.text, DEFAULT_APPEARANCE.offset.text),
+  },
+})
+
+/** A block or array row's path ends in its index: `layout.2`, `layout.2.items.0`. */
+export const isRowPath = (path: string) => /\.\d+$/.test(path)
 
 /**
  * While the editor scrolls the form, the page follows: the field at this
@@ -111,11 +159,14 @@ export type OverlayMessage =
 export type AdminMessage =
   /**
    * Labels for the paths in `vellum:paths`, and the names of the row
-   * toolbar's parts, in the editor's language.
+   * toolbar's parts, in the editor's language. `text` names the fields among
+   * those paths that the page shows as text: their outlines stand
+   * `Appearance.offset.text` off.
    */
   | {
       actions: Record<ToolbarPart, string>
       labels: Record<string, string>
+      text: string[]
       type: 'vellum:labels'
     }
   /**
@@ -124,6 +175,8 @@ export type AdminMessage =
    * refreshed after the next save, and nothing until then.
    */
   | { afterRefresh?: boolean; path: null | string; scroll?: boolean; type: 'vellum:show' }
+  /** How the overlay looks, from the plugin's options: sent when the overlay is ready and with labels. */
+  | { appearance: Appearance; type: 'vellum:appearance' }
   /**
    * What the document's rows and fields show, as last saved, with the values
    * of the fallback locale where the page shows those: the overlay marks the

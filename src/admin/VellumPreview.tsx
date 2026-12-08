@@ -13,13 +13,22 @@ import {
   useOperation,
   useTranslation,
 } from '@payloadcms/ui'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import type { AdminMessage, CaretContext, PageContent, Rect, RowAction, ToolbarPart } from '../protocol.js'
+import type {
+  AdminMessage,
+  AppearanceOptions,
+  CaretContext,
+  PageContent,
+  Rect,
+  RowAction,
+  ToolbarPart,
+} from '../protocol.js'
 import type { PopoverHandle } from './FieldPopover.js'
 import type { ResolvedPath } from './resolvePath.js'
 
-import { isVellumMessage } from '../protocol.js'
+import { isVellumMessage, resolveAppearance } from '../protocol.js'
+import { outlineOffset, showsAsText } from './appearance.js'
 import { findCaret, placeCaret } from './caret.js'
 import { FieldPopover } from './FieldPopover.js'
 import {
@@ -111,6 +120,12 @@ type Popover = {
   target: ResolvedPath
 }
 
+/** What the plugin passes to the pane (`clientProps`). */
+type VellumPreviewProps = {
+  /** How the overlay looks on the page: the plugin's `appearance` option. */
+  appearance?: AppearanceOptions
+}
+
 /**
  * Vellum's live preview pane. Replaces Payload's pane and renders inside the
  * document form: Payload's preview window plus the message bridge to the
@@ -118,7 +133,13 @@ type Popover = {
  * and opens any other field in a popover next to it; the form scrolls to the
  * field either way. Focusing a field in the form outlines it on the page.
  */
-export const VellumPreview = () => {
+export const VellumPreview = ({ appearance: appearanceOptions }: VellumPreviewProps) => {
+  // Serialized by Payload: compared by value, so a new render with the same options keeps it.
+  const appearanceKey = JSON.stringify(appearanceOptions ?? {})
+  const appearance = useMemo(
+    () => resolveAppearance(JSON.parse(appearanceKey) as AppearanceOptions),
+    [appearanceKey],
+  )
   const { collectionSlug, docPermissions, globalSlug, hasSavePermission } = useDocumentInfo()
   const livePreview = useLivePreviewContext()
   const { iframeRef, popupRef, url } = livePreview
@@ -444,6 +465,9 @@ export const VellumPreview = () => {
       if (event.data.type === 'vellum:move') {
         onRowMove(event.data.path, event.data.to)
       }
+      if (event.data.type === 'vellum:ready') {
+        postToPreview({ type: 'vellum:appearance', appearance })
+      }
       if (event.data.type === 'vellum:ready' && event.data.matchContent) {
         setMatching(true)
         if (content.current) {
@@ -454,11 +478,15 @@ export const VellumPreview = () => {
         pagePaths.current = event.data.paths
         setPathsVersion((version) => version + 1)
         const labels: Record<string, string> = {}
+        const text: string[] = []
         for (const path of event.data.paths) {
           const target = resolve(path)
           const label = target && formatCrumbs(target.crumbs, i18n)
           if (label) {
             labels[path] = label
+          }
+          if (target && showsAsText(target)) {
+            text.push(path)
           }
         }
         // The names of Payload's row menu, and of its rows' drag handle.
@@ -472,12 +500,15 @@ export const VellumPreview = () => {
           moveUp: t('general:moveUp'),
           remove: t('general:remove'),
         }
-        postToPreview({ type: 'vellum:labels', actions, labels })
+        // The appearance again: the overlay may have started before this pane listened.
+        postToPreview({ type: 'vellum:appearance', appearance })
+        postToPreview({ type: 'vellum:labels', actions, labels, text })
       }
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
   }, [
+    appearance,
     i18n,
     iframeRef,
     onRowAction,
@@ -589,6 +620,7 @@ export const VellumPreview = () => {
           context={popover.context}
           iframe={iframeRef.current}
           key={popover.path}
+          offset={outlineOffset(appearance, popover.target)}
           onClose={() => setPopover(null)}
           readOnly={documentReadOnly}
           rect={popover.rect}

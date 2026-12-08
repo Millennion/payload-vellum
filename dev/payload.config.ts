@@ -67,6 +67,8 @@ const buildConfigWithMemoryDB = async () => {
     },
     plugins: [
       vellumPlugin({
+        // A text offset other than the default: the e2e test sees the option arrive.
+        appearance: { offset: { text: 5 } },
         collections: {
           pages: true,
         },

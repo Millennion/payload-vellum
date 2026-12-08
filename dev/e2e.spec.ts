@@ -271,6 +271,43 @@ test('a click on a text field puts the cursor in the page and shows the field in
   expect(await preview.locator('body').evaluate(() => window.scrollY)).toBe(scrollBefore)
 })
 
+/** How far the overlay's box stands off the element at `path`: left, top, right, bottom. */
+const standOff = (selector: string, path: string) =>
+  preview.locator('vellum-overlay').evaluate(
+    (host, [selector, path]) => {
+      const box = host.shadowRoot!.querySelector<HTMLElement>(selector)!.getBoundingClientRect()
+      const element = document.querySelector(`[data-vellum="${path}"]`)!.getBoundingClientRect()
+      return [
+        element.left - box.left,
+        element.top - box.top,
+        box.right - element.right,
+        box.bottom - element.bottom,
+      ].map(Math.round)
+    },
+    [selector, path] as const,
+  )
+
+test("text is outlined off its letters, rows and images where they end, as the plugin's appearance says", async () => {
+  // The dev app's plugin sets `offset.text` to 5; `offset.other` stays 0.
+  // The first test left a card's title selected: its row has an outline of its own.
+  await expect.poll(() => standOff('.selected', 'layout.2.items.1.title')).toEqual([5, 5, 5, 5])
+  expect(await standOff('.row', 'layout.2.items.1')).toEqual([0, 0, 0, 0])
+
+  await onPage('layout.0.image').hover()
+  await expect.poll(() => standOff('.hover', 'layout.0.image')).toEqual([0, 0, 0, 0])
+  // A related document's name is text.
+  await onPage('layout.0.author').hover()
+  await expect.poll(() => standOff('.hover', 'layout.0.author')).toEqual([5, 5, 5, 5])
+
+  // The row's outline is dashed like the hover outline; the colours came from the admin.
+  const looks = await preview.locator('vellum-overlay').evaluate((host) => {
+    const border = (selector: string) =>
+      getComputedStyle(host.shadowRoot!.querySelector(selector)!).borderTopStyle
+    return { color: host.style.getPropertyValue('--vellum-color'), hover: border('.hover'), row: border('.row') }
+  })
+  expect(looks).toEqual({ color: '#2f6fed', hover: 'dashed', row: 'dashed' })
+})
+
 let typed = ''
 
 test('typing on the page goes into the form and is saved once', async () => {

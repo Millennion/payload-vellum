@@ -1,4 +1,3 @@
-import { OUTLINE_OFFSET } from '../protocol.js'
 import { pathOf, withPathPrefix } from './marks.js'
 
 /** A box in the page, as `getBoundingClientRect` gives it. */
@@ -183,12 +182,15 @@ const placeBox = (element: HTMLElement, box: Box | null) => {
  */
 export const createRowDrag = ({
   dragged,
+  offset,
   onDrop,
   onEnd,
   onStart,
 }: {
   /** The box put around the dragged row. */
   dragged: HTMLElement
+  /** How far the dragged row's box stands off it: a row's outline offset. */
+  offset: () => number
   /** The row at `path` was dropped at another place: index `to` of its list. */
   onDrop: (path: string, to: number) => void
   /** The drag ended, dropped or not. */
@@ -329,11 +331,12 @@ export const createRowDrag = ({
     const box = boxes[from]
     const x = by.x - window.scrollX
     const y = by.y - window.scrollY
+    const outset = offset()
     placeBox(dragged, {
-      bottom: box.bottom + y + OUTLINE_OFFSET,
-      left: box.left + x - OUTLINE_OFFSET,
-      right: box.right + x + OUTLINE_OFFSET,
-      top: box.top + y - OUTLINE_OFFSET,
+      bottom: box.bottom + y + outset,
+      left: box.left + x - outset,
+      right: box.right + x + outset,
+      top: box.top + y - outset,
     })
   }
 

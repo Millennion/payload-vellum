@@ -14,6 +14,9 @@ import { vellumPlugin } from 'payload-vellum'
 import { blockAttributes, fieldAttributes } from 'payload-vellum/bindings'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
+import type { AppearanceOptions } from '../src/protocol.js'
+
+import { outlineOffset } from '../src/admin/appearance.js'
 import { blocksOf } from '../src/admin/blocks.js'
 import { caretRange } from '../src/admin/caret.js'
 import { lexicalContent, pageContent } from '../src/admin/content.js'
@@ -23,6 +26,7 @@ import { canMoveTo, rowActions } from '../src/admin/rows.js'
 import { typingOnPage } from '../src/admin/typing.js'
 import { asText, sameRows, valueAt } from '../src/overlay/patches.js'
 import { placeFor, shiftsFor, translateParts, within } from '../src/overlay/rowDrag.js'
+import { DEFAULT_APPEARANCE, resolveAppearance } from '../src/protocol.js'
 
 let payload: Payload
 
@@ -43,7 +47,18 @@ const livePreviewComponent = (slug: 'media' | 'pages') =>
 
 describe('vellumPlugin', () => {
   test('replaces the live preview pane of enabled collections', () => {
-    expect(livePreviewComponent('pages')).toBe('payload-vellum/client#VellumPreview')
+    // The dev app sets an appearance: it reaches the pane as its client props.
+    expect(livePreviewComponent('pages')).toEqual({
+      clientProps: { appearance: { offset: { text: 5 } } },
+      path: 'payload-vellum/client#VellumPreview',
+    })
+    const plain = vellumPlugin({ collections: { pages: true } })({
+      collections: [{ slug: 'pages', fields: [] }],
+    } as unknown as Config)
+    expect(
+      (plain.collections![0].admin?.components?.views?.edit as { livePreview?: { Component?: unknown } })
+        ?.livePreview?.Component,
+    ).toBe('payload-vellum/client#VellumPreview')
   })
 
   test('leaves other collections alone', () => {
@@ -69,6 +84,38 @@ describe('vellumPlugin', () => {
       de: { addAfter: 'Danach hinzufügen', dragToMove: 'Zum Verschieben ziehen' },
       en: { addAfter: 'Insert Next', dragToMove: 'Drag to move' },
     })
+  })
+})
+
+describe('appearance', () => {
+  test("fills in Vellum's defaults and leaves out values that aren't colours or numbers", () => {
+    expect(resolveAppearance()).toEqual(DEFAULT_APPEARANCE)
+    expect(
+      resolveAppearance({
+        color: ' #ff5a00 ',
+        errorColor: '',
+        offset: { other: Number.NaN, text: 6 },
+      } as AppearanceOptions),
+    ).toEqual({ ...DEFAULT_APPEARANCE, color: '#ff5a00', offset: { other: 0, text: 6 } })
+  })
+
+  test('fields the page shows as text stand off; rows, uploads and groups are outlined where they end', () => {
+    const resolve = (path: string, blockType: string) =>
+      resolvePath(payload.collections.pages.config.fields as unknown as ClientField[], path, {
+        blocksMap: {},
+        getBlockType: () => blockType,
+        rootSchemaPath: 'pages',
+      })!
+    const offset = (path: string, blockType = 'hero') =>
+      outlineOffset({ ...DEFAULT_APPEARANCE, offset: { other: 1, text: 9 } }, resolve(path, blockType))
+    expect(offset('title')).toBe(9)
+    expect(offset('layout.0.heading')).toBe(9)
+    expect(offset('layout.0.author')).toBe(9)
+    expect(offset('layout.0.publishedOn')).toBe(9)
+    expect(offset('layout.1.richText', 'content')).toBe(9)
+    expect(offset('layout.0.image')).toBe(1)
+    expect(offset('layout.0')).toBe(1)
+    expect(offset('layout.2.items.1', 'cards')).toBe(1)
   })
 })
 
