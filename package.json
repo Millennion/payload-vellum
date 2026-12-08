@@ -1,6 +1,6 @@
 {
   "name": "payload-vellum",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Visual editing for Payload 4 and 3.90+: click the page, edit with Payload's own fields, rearrange blocks.",
   "keywords": [
     "payload",
